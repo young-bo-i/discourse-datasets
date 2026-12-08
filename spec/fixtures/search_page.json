@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "slug": "image-classification-fast-ai-datasets",
+        "name": "Image classification - fast.ai datasets",
+        "source": "aws",
+        "rank": 7349,
+        "theme": "vision",
+        "summary": "Some of the most important datasets for image classification research, including CIFAR 10 and 100, Caltech 101, MNIST, Food-101, Oxford-102-Flowers, Oxford-IIIT-Pets, and Stanford-Cars.",
+        "license_name": "Varies by dataset - see documentation link",
+        "license_group": "custom",
+        "page_url": "https://www.minicod.com/zh/datasets/image-classification-fast-ai-datasets"
+      },
+      {
+        "slug": "intel-image-classification",
+        "name": "Intel Image Classification",
+        "source": "pwc",
+        "rank": 4015,
+        "theme": "vision",
+        "tasks": [
+          "Image Classification",
+          "Image Augmentation"
+        ],
+        "summary": "Context This is image data of Natural Scenes around the world.",
+        "license_group": "unknown",
+        "num_papers": 5,
+        "page_url": "https://www.minicod.com/zh/datasets/intel-image-classification"
+      },
+      {
+        "slug": "deic-benchmark",
+        "name": "DEIC Benchmark",
+        "full_name": "Data-Efficient Image Classification Benchmark",
+        "source": "pwc",
+        "rank": 4907,
+        "theme": "vision",
+        "modalities": [
+          "Images"
+        ],
+        "tasks": [
+          "Image Classification",
+          "Small Data Image Classification"
+        ],
+        "summary": "DEIC is a benchmark for measuring the data efficiency of models in the context of image classification. It is composed of 6 datasets that contain a small number of training samples per class (i.e., 30 < x < 80).",
+        "introduced_year": 2021,
+        "license_name": "Custom",
+        "license_group": "custom",
+        "num_papers": 3,
+        "citation_count": 17,
+        "page_url": "https://www.minicod.com/zh/datasets/deic-benchmark"
+      }
+    ],
+    "total": 475,
+    "page": 1,
+    "page_size": 3,
+    "has_more": true
+  }
+}

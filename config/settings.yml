@@ -1,0 +1,28 @@
+plugins:
+  discourse_datasets_enabled:
+    default: false
+    client: true
+  discourse_datasets_category_id:
+    default: ""
+    type: category
+    client: true
+  discourse_datasets_api_base_url:
+    default: "https://www.minicod.com"
+  discourse_datasets_api_key:
+    default: ""
+    secret: true
+  discourse_datasets_api_rate_limit:
+    default: 5
+    type: integer
+    min: 1
+    max: 50
+  discourse_datasets_import_images:
+    default: true
+  discourse_datasets_auto_sync:
+    default: false
+  discourse_datasets_title_suffix:
+    default: "机器学习数据集 · 规模 · 下载 · 论文"
+  discourse_datasets_meta_description:
+    default: "{{summary}}"
+  discourse_datasets_meta_keywords:
+    default: "{{title}}, {{theme}}, {{tasks}}, {{tags}}"

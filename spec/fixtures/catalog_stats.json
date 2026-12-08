@@ -1,0 +1,103 @@
+{
+  "success": true,
+  "data": {
+    "datasets": 13683,
+    "themes": 11,
+    "tasks": 3577,
+    "task_pages": 832,
+    "images": 87,
+    "by_source": [
+      {
+        "value": "pwc",
+        "count": 9970
+      },
+      {
+        "value": "huggingface",
+        "count": 1265
+      },
+      {
+        "value": "aws",
+        "count": 1194
+      },
+      {
+        "value": "openml",
+        "count": 681
+      },
+      {
+        "value": "uci",
+        "count": 512
+      },
+      {
+        "value": "tfds",
+        "count": 61
+      }
+    ],
+    "by_theme": [
+      {
+        "value": "nlp",
+        "count": 3281
+      },
+      {
+        "value": "vision",
+        "count": 3067
+      },
+      {
+        "value": "tabular",
+        "count": 1293
+      },
+      {
+        "value": "medical",
+        "count": 1103
+      },
+      {
+        "value": "video",
+        "count": 928
+      },
+      {
+        "value": "other",
+        "count": 846
+      },
+      {
+        "value": "multimodal",
+        "count": 824
+      },
+      {
+        "value": "earth",
+        "count": 802
+      },
+      {
+        "value": "speech",
+        "count": 679
+      },
+      {
+        "value": "3d",
+        "count": 584
+      },
+      {
+        "value": "graph",
+        "count": 276
+      }
+    ],
+    "by_license_group": [
+      {
+        "value": "unknown",
+        "count": 7172
+      },
+      {
+        "value": "open",
+        "count": 4103
+      },
+      {
+        "value": "noncommercial",
+        "count": 1238
+      },
+      {
+        "value": "custom",
+        "count": 1170
+      }
+    ],
+    "built_at": "2026-10-16",
+    "imported_at": "2026-10-16T15:14:34Z",
+    "package_sha256": "9bf8bd27254ff3f1c3af088ca484e640539d759a652ccff279ee1708bcb85c7b"
+  }
+}
