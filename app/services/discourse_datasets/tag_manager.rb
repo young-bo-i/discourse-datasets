@@ -8,22 +8,58 @@ module DiscourseDatasets
   # Topic tags are written as a delta without TopicTag's per-row counter
   # callbacks; call `reconcile_counts!` once after a batch of changes.
   class TagManager
-    GROUPS = %i[theme license modality].freeze
+    GROUPS = %i[theme license modality task].freeze
+    ONE_PER_TOPIC_GROUPS = %i[theme license].freeze
     MAX_MODALITY_TAGS = 3
+    # Task tags give each common task a landing page ("图像分类数据集"), so
+    # only a dataset's main, translated tasks get one.
+    MAX_TASK_TAGS = 2
+    # Upstream files datasets that fit no theme under "other". That works as
+    # a tag and a badge, but in a sentence or a search term (「其他领域」,
+    # 「其他数据集」) it says nothing.
+    CATCH_ALL_THEME = "other"
+    # Which tags stay when a dataset has more than max_tags_per_topic allows
+    # (staff could not save the topic otherwise): [group, how many].
+    LIMIT_ORDER = [
+      [:theme, 1],
+      [:license, 1],
+      [:modality, 1],
+      [:task, MAX_TASK_TAGS],
+      [:modality, MAX_MODALITY_TAGS - 1],
+    ].freeze
 
     def self.tag_names(data)
       return {} if !SiteSetting.tagging_enabled
 
-      I18n.with_locale(SiteSetting.default_locale) do
-        {
-          theme: [theme_tag(data)],
-          license: [
-            I18n.t("discourse_datasets.tags.license.#{data.dig(:license, :group) || "unknown"}"),
-          ],
-          modality:
-            Array(data[:modalities]).first(MAX_MODALITY_TAGS).map { |value| modality_label(value) },
-        }.transform_values { |names| names.filter_map { |name| clean(name) }.uniq }
+      names =
+        I18n.with_locale(SiteSetting.default_locale) do
+          {
+            theme: [theme_tag(data)],
+            license: [
+              I18n.t("discourse_datasets.tags.license.#{data.dig(:license, :group) || "unknown"}"),
+            ],
+            modality:
+              Array(data[:modalities])
+                .first(MAX_MODALITY_TAGS)
+                .map { |value| modality_label(value) },
+            task:
+              Tasks
+                .primary_labels(data, limit: MAX_TASK_TAGS)
+                .map { |label| I18n.t("discourse_datasets.tags.task", name: label) },
+          }.transform_values { |values| values.filter_map { |name| clean(name) }.uniq }
+        end
+      within_limit(names)
+    end
+
+    def self.within_limit(names)
+      budget = SiteSetting.max_tags_per_topic
+      kept = GROUPS.index_with { [] }
+      LIMIT_ORDER.each do |group, count|
+        taken = (names[group] - kept.values.flatten).first([count, budget].min)
+        kept[group].concat(taken)
+        budget -= taken.size
       end
+      kept
     end
 
     # How a theme is shown on pages and in summaries. Known theme keys use
@@ -34,6 +70,12 @@ module DiscourseDatasets
       return data[:theme_name].presence if key.blank?
 
       I18n.t("discourse_datasets.themes.#{key}", default: data[:theme_name].presence || key)
+    end
+
+    # The theme as a field of study, for generated text and keywords; nil
+    # for the catch-all theme.
+    def self.domain_name(data)
+      theme_name(data) if data[:theme].to_s != CATCH_ALL_THEME
     end
 
     # Theme tags carry a suffix: bare subject names such as 医学 are also
@@ -169,7 +211,7 @@ module DiscourseDatasets
     def find_or_create_group(group)
       name = self.class.group_name(group)
       TagGroup.find_by(name: name) ||
-        TagGroup.create!(name: name, one_per_topic: group != :modality)
+        TagGroup.create!(name: name, one_per_topic: ONE_PER_TOPIC_GROUPS.include?(group))
     rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid => e
       existing = TagGroup.find_by(name: name)
       if existing.nil?

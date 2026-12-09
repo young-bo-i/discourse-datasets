@@ -37,13 +37,14 @@ module DiscourseDatasets
           [renderer.render, renderer.render_plain_text]
         end
 
+      title = Dataset.topic_title(normalized[:name])
       changed = topic.nil? || digest != dataset.data_digest || dataset.outdated?
       outcome =
         if topic
-          update_topic!(topic, normalized[:name], html: html, raw: raw, changed: changed)
+          update_topic!(topic, title, html: html, raw: raw, changed: changed)
           changed ? :updated : :unchanged
         else
-          topic = create_topic!(normalized[:name], html: html, raw: raw)
+          topic = create_topic!(title, html: html, raw: raw)
           :created
         end
 
@@ -105,8 +106,7 @@ module DiscourseDatasets
       topic.update_columns(attrs) if attrs.present?
     end
 
-    # Keeps the upstream name exactly: topic creation prettifies titles, and
-    # short names such as "MNIST" are below the minimum title length anyway.
+    # Topic creation prettifies titles; this keeps the one built for the dataset.
     def title_attrs(topic, title)
       return {} if topic.title == title
 

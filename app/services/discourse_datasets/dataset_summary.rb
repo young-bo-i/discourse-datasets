@@ -1,71 +1,116 @@
 # frozen_string_literal: true
 
 module DiscourseDatasets
-  # One sentence in the site's language built from a dataset's facts, for the
-  # meta description and the topic excerpt. Upstream prose is English only,
-  # which does little for a search snippet on a Chinese site.
+  # Sentences in the site's language built from a dataset's facts: a lead
+  # paragraph for the page and a shorter meta description. Upstream prose is
+  # English only, which does little for searches on a Chinese site.
   class DatasetSummary
     MAX_LENGTH = 160
     MAX_TASKS = 3
+    # Roughly the most-used 5% of the catalogue; "classic" would be untrue
+    # for the rest.
+    CLASSIC_PAPERS = 100
 
     def initialize(data)
       @data = data || {}
     end
 
+    # The meta description and topic excerpt: whole clauses within
+    # MAX_LENGTH, then what the page covers when that still fits.
     def to_s
-      I18n.with_locale(SiteSetting.default_locale) { build }
+      localized do
+        clauses = [intro, tasks, year, rows, papers].compact
+        sentence = join_within(clauses, MAX_LENGTH - t("sentence_end").length)
+        with_closing = "#{sentence}#{t("sentence_end")}#{t("closing", name: name)}"
+        with_closing.length <= MAX_LENGTH ? with_closing : "#{sentence}#{t("sentence_end")}"
+      end
+    end
+
+    # The opening paragraph of the page, with every fact there is.
+    def lead
+      localized do
+        clauses = [intro, tasks, year, rows_and_classes, size, license, papers, citations].compact
+        "#{clauses.join(t("clause_separator"))}#{t("sentence_end")}"
+      end
     end
 
     private
 
-    def build
-      name = @data[:name].to_s
+    def localized
       return "" if name.blank?
+      I18n.with_locale(SiteSetting.default_locale) { yield }
+    end
 
-      theme = TagManager.theme_name(@data)
-      clauses = [
-        theme.present? ? t("intro", name: name, theme: theme) : t("intro_plain", name: name),
-      ]
+    def name
+      @data[:name].to_s
+    end
 
-      scale = @data[:scale] || {}
-      counts = @data[:counts] || {}
-      clauses << t("year", year: @data[:introduced_year]) if @data[:introduced_year]
+    def counts
+      @data[:counts] || {}
+    end
 
-      rows = counts[:rows] || scale[:rows]
+    def scale
+      @data[:scale] || {}
+    end
+
+    def intro
+      classic = counts[:num_papers].to_i >= CLASSIC_PAPERS
+      domain = TagManager.domain_name(@data)
+      return t(classic ? "intro_plain_classic" : "intro_plain", name: name) if domain.blank?
+
+      t(classic ? "intro_classic" : "intro", name: name, theme: domain)
+    end
+
+    def tasks
+      labels = Tasks.primary_labels(@data, limit: MAX_TASKS)
+      t("tasks", tasks: labels.join(t("list_separator"))) if labels.any?
+    end
+
+    def year
+      t("year", year: @data[:introduced_year]) if @data[:introduced_year]
+    end
+
+    def rows
+      value = counts[:rows] || scale[:rows]
+      t("rows", count: NumberFormat.delimited(value)) if value
+    end
+
+    def rows_and_classes
       classes = counts[:classes] || scale[:classes]
-      size = counts[:bytes] || scale[:bytes]
-      volume = []
-      volume << t("rows", count: NumberFormat.delimited(rows)) if rows
-      volume << t("classes", count: NumberFormat.delimited(classes)) if classes
-      volume << t("size", size: NumberFormat.size(size)) if size
-      clauses << volume.join(t("list_separator")) if volume.any?
+      parts = [rows, (t("classes", count: NumberFormat.delimited(classes)) if classes)].compact
+      parts.join(t("list_separator")).presence
+    end
 
-      tasks = Array(@data[:tasks]).first(MAX_TASKS)
-      clauses << t("tasks", tasks: tasks.join(t("list_separator"))) if tasks.any?
+    def size
+      value = counts[:bytes] || scale[:bytes]
+      t("size", size: NumberFormat.size(value)) if value
+    end
 
+    def license
       license = @data[:license] || {}
       license_name = license[:id].presence || license[:name].presence
-      clauses << t("license", name: license_name) if license_name
+      t("license", name: license_name) if license_name
+    end
 
-      if counts[:num_papers].to_i.positive?
-        clauses << t("papers", count: NumberFormat.delimited(counts[:num_papers]))
-      end
-      if counts[:citation_count].to_i.positive?
-        clauses << t("citations", count: NumberFormat.delimited(counts[:citation_count]))
-      end
+    def papers
+      value = counts[:num_papers]
+      t("papers", count: NumberFormat.delimited(value)) if value.to_i.positive?
+    end
 
-      # Whole clauses only: a cut in the middle of a number reads as a wrong number.
+    def citations
+      value = counts[:citation_count]
+      t("citations", count: NumberFormat.delimited(value)) if value.to_i.positive?
+    end
+
+    # The first clause always stays; later ones only while the result fits.
+    def join_within(clauses, limit)
       separator = t("clause_separator")
-      ending = t("sentence_end")
-      sentence = clauses.first
       clauses
         .drop(1)
-        .each do |clause|
+        .reduce(clauses.first.to_s) do |sentence, clause|
           candidate = "#{sentence}#{separator}#{clause}"
-          break if candidate.length + ending.length > MAX_LENGTH
-          sentence = candidate
+          candidate.length > limit ? sentence : candidate
         end
-      "#{sentence}#{ending}"
     end
 
     def t(key, **opts)

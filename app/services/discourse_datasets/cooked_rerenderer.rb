@@ -96,6 +96,7 @@ module DiscourseDatasets
         next false if digest != dataset.data_digest || outdated_at.present? != dataset.outdated?
 
         Post.where(id: post_id).update_all(cooked: html, baked_version: Post::BAKED_VERSION)
+        sync_title(dataset.topic_id, Dataset.topic_title(data[:name]))
         @tag_manager.apply_to_topic_id!(dataset.topic_id, data)
         if summary != dataset.summary
           dataset.update_columns(summary: summary)
@@ -103,6 +104,17 @@ module DiscourseDatasets
         end
         true
       end
+    end
+
+    # Titles follow the naming rule too, without touching updated_at; the
+    # search index picks the new title up in the background.
+    def sync_title(topic_id, title)
+      changed =
+        Topic
+          .where(id: topic_id)
+          .where.not(title: title)
+          .update_all(title: title, fancy_title: nil, slug: Slug.for(title))
+      SearchIndexer.queue_post_reindex(topic_id) if changed.positive?
     end
   end
 end

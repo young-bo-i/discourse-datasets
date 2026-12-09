@@ -5,7 +5,6 @@ module DiscourseDatasets
   # Search reads (https://developers.google.com/search/docs/appearance/structured-data/dataset).
   class StructuredData
     MAX_DESCRIPTION = 5_000
-    MIN_DESCRIPTION = 50
     MAX_KEYWORDS = 15
     MAX_VARIABLES = 50
 
@@ -24,7 +23,7 @@ module DiscourseDatasets
         "@context" => "https://schema.org",
         "@type" => "Dataset",
         "name" => @data[:name],
-        "alternateName" => @data[:full_name],
+        "alternateName" => alternate_names.presence,
         "description" => description,
         "url" => "#{Discourse.base_url}#{@topic.relative_url}",
         "sameAs" => same_as.presence,
@@ -44,14 +43,42 @@ module DiscourseDatasets
       }.compact
     end
 
+    # The page's FAQ section as FAQPage markup, or nil when there is none.
+    def faq_json
+      items = DatasetFaq.new(@data).items
+      return if items.empty?
+
+      {
+        "@context" => "https://schema.org",
+        "@type" => "FAQPage",
+        "mainEntity" =>
+          items.map do |item|
+            {
+              "@type" => "Question",
+              "name" => item.question,
+              "acceptedAnswer" => {
+                "@type" => "Answer",
+                "text" => item.answer,
+              },
+            }
+          end,
+      }
+    end
+
     private
 
-    # Google wants 50–5,000 characters; the English description is the real
-    # text, the generated sentence only stands in when it is missing.
+    def alternate_names
+      [@data[:full_name], @topic.title].compact_blank.uniq - [@data[:name]]
+    end
+
+    # Google wants 50–5,000 characters. The generated lead in the site's
+    # language comes first, then the source's own English text.
     def description
-      text = @data[:description].presence || @data[:summary].presence
-      text = [text, @dataset.summary].compact_blank.join(" ") if text.to_s.length < MIN_DESCRIPTION
-      text.to_s.length > MAX_DESCRIPTION ? "#{text[0, MAX_DESCRIPTION - 1]}…" : text.presence
+      text = [
+        DatasetSummary.new(@data).lead,
+        @data[:description].presence || @data[:summary],
+      ].compact_blank.join("\n\n")
+      text.length > MAX_DESCRIPTION ? "#{text[0, MAX_DESCRIPTION - 1]}…" : text.presence
     end
 
     def same_as
@@ -60,10 +87,13 @@ module DiscourseDatasets
     end
 
     def keywords
-      ([TagManager.theme_name(@data)] + Array(@data[:modalities]) + Array(@data[:tasks]))
-        .compact_blank
-        .uniq
-        .first(MAX_KEYWORDS)
+      labels =
+        I18n.with_locale(SiteSetting.default_locale) do
+          [TagManager.domain_name(@data)] + Tasks.primary_labels(@data, limit: MAX_KEYWORDS)
+        end
+      (labels + Array(@data[:modalities]) + Array(@data[:tasks])).compact_blank.uniq.first(
+        MAX_KEYWORDS,
+      )
     end
 
     def license_url(license)

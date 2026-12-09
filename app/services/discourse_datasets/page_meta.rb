@@ -5,13 +5,31 @@ module DiscourseDatasets
   # topics. Title and description run for every meta tag core renders, so
   # they read a few columns rather than the whole record.
   module PageMeta
-    Page = Struct.new(:topic_id, :title, :summary, :theme, :tasks, keyword_init: true)
+    Page =
+      Struct.new(
+        :topic_id,
+        :title,
+        :name,
+        :summary,
+        :theme,
+        :theme_name,
+        :tasks,
+        :task_pages,
+        keyword_init: true,
+      ) do
+        def data
+          { name: name, theme: theme, theme_name: theme_name, tasks: tasks, task_pages: task_pages }
+        end
+      end
+
+    MAX_KEYWORD_TASKS = 3
 
     PAGE_SQL = <<~SQL
-      SELECT t.id AS topic_id, t.title, d.summary,
+      SELECT t.id AS topic_id, t.title, d.name, d.summary,
              d.data ->> 'theme' AS theme,
              d.data ->> 'theme_name' AS theme_name,
-             d.data -> 'tasks' AS tasks
+             d.data -> 'tasks' AS tasks,
+             d.data -> 'task_pages' AS task_pages
       FROM discourse_datasets_datasets d
       JOIN topics t ON t.id = d.topic_id
       WHERE d.topic_id = :topic_id
@@ -20,32 +38,24 @@ module DiscourseDatasets
       LIMIT 1
     SQL
 
-    # The <title>, og:title and twitter:title, with the configured keywords
-    # placed right after the dataset name so search results do not cut them.
-    #
-    # <title> gets content that core already escaped (an html_safe buffer),
-    # og:title gets plain text that is escaped later; the result keeps to
-    # whichever it was given.
+    # The <title> and og:title, built from discourse_datasets_title_template.
+    # <title> gets content core already escaped (an html_safe buffer) and
+    # ends with the site name; og:title gets plain text that is escaped later.
     def self.title(content, url)
-      suffix = SiteSetting.discourse_datasets_title_suffix
-      return content if suffix.blank?
+      template = SiteSetting.discourse_datasets_title_template
+      return content if template.blank?
 
       page = page_for(url)
       return content if page.nil?
 
-      escaped = content.html_safe?
-      encode = ->(text) { escaped ? ERB::Util.html_escape(text).to_s : text.to_s }
-      suffix = encode.call(suffix)
-      return content if content.include?(suffix)
+      title = resolve(template, page)
+      return content if title.blank?
 
-      prefix = "#{encode.call(page.title)} - "
-      title =
-        if content.start_with?(prefix)
-          "#{prefix}#{suffix} - #{content.delete_prefix(prefix)}"
-        else
-          "#{content} - #{suffix}"
-        end
-      escaped ? title.html_safe : title
+      if content.html_safe?
+        "#{ERB::Util.html_escape(title)} - #{ERB::Util.html_escape(SiteSetting.title)}".html_safe
+      else
+        title
+      end
     end
 
     def self.description(content, url)
@@ -81,10 +91,13 @@ module DiscourseDatasets
       dataset = Dataset.for_topic_id(topic.id)
       return "" if dataset.nil? || dataset.data.blank?
 
-      json = StructuredData.new(dataset, topic, image_url: absolute(topic_view.image_url)).as_json
+      structured = StructuredData.new(dataset, topic, image_url: absolute(topic_view.image_url))
+      [structured.as_json, structured.faq_json].compact.map { |json| script_tag(json) }.join
+    end
+
+    def self.script_tag(json)
       # Upstream text must not be able to close the script element.
-      payload = ERB::Util.json_escape(json.to_json)
-      %(<script type="application/ld+json">#{payload}</script>)
+      %(<script type="application/ld+json">#{ERB::Util.json_escape(json.to_json)}</script>)
     end
 
     def self.page_for(url)
@@ -98,26 +111,27 @@ module DiscourseDatasets
       row = DB.query(PAGE_SQL, topic_id: topic_id, category_id: category_id).first
       return if row.nil?
 
-      tasks = row.tasks.is_a?(String) ? JSON.parse(row.tasks) : Array(row.tasks)
       Page.new(
         topic_id: row.topic_id,
         title: row.title,
+        name: row.name,
         summary: row.summary,
-        theme: TagManager.theme_name(theme: row.theme, theme_name: row.theme_name),
-        tasks: tasks,
+        theme: row.theme,
+        theme_name: row.theme_name,
+        tasks: json_array(row.tasks),
+        task_pages: json_array(row.task_pages).map { |entry| entry.to_h.symbolize_keys },
       )
+    end
+
+    def self.json_array(value)
+      parsed = value.is_a?(String) ? JSON.parse(value) : value
+      parsed.is_a?(Array) ? parsed : []
     rescue JSON::ParserError
-      nil
+      []
     end
 
     def self.resolve(template, page, topic: nil)
-      values = {
-        "title" => page.title,
-        "summary" => page.summary,
-        "theme" => page.theme,
-        "tasks" => Array(page.tasks).first(5).join(", "),
-        "site_name" => SiteSetting.title,
-      }
+      values = I18n.with_locale(SiteSetting.default_locale) { placeholder_values(page) }
       if template.include?("{{tags}}") || template.include?("{{category}}")
         topic ||= Topic.includes(:tags, :category).find_by(id: page.topic_id)
         values["tags"] = topic&.tags&.map(&:name)&.join(", ")
@@ -132,11 +146,47 @@ module DiscourseDatasets
         .gsub(/\A[,\s-]+|[,\s-]+\z/, "")
     end
 
+    def self.placeholder_values(page)
+      data = page.data
+      domain = TagManager.domain_name(data)
+      task_labels = Tasks.primary_labels(data, limit: MAX_KEYWORD_TASKS)
+
+      {
+        "title" => page.title,
+        "name" => page.name,
+        "summary" => page.summary,
+        "theme" => TagManager.theme_name(data),
+        "focus" =>
+          task_labels.first || domain || I18n.t("discourse_datasets.render.focus_fallback"),
+        "tasks" =>
+          (task_labels.presence || Tasks.primary(data).first(MAX_KEYWORD_TASKS)).join(", "),
+        "long_tail" => long_tail(page, domain, task_labels),
+        "site_name" => SiteSetting.title,
+      }
+    end
+
+    # Name variants people search with, then the task and theme listings
+    # the dataset belongs to.
+    def self.long_tail(page, domain, task_labels)
+      name = page.name.presence || page.title
+      terms = I18n.t("discourse_datasets.render.keyword_variants", name: name).split(/\s*,\s*/)
+      terms += task_labels.map { |label| I18n.t("discourse_datasets.tags.task", name: label) }
+      terms << TagManager.theme_tag(page.data) if domain.present?
+      terms.compact_blank.uniq.join(", ")
+    end
+
     def self.absolute(url)
       return if url.blank?
       url.start_with?("http", "//") ? url : "#{Discourse.base_url}#{url}"
     end
 
-    private_class_method :page_for, :page_for_topic, :resolve, :absolute
+    private_class_method :page_for,
+                         :page_for_topic,
+                         :json_array,
+                         :resolve,
+                         :placeholder_values,
+                         :long_tail,
+                         :absolute,
+                         :script_tag
   end
 end

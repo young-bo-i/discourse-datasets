@@ -27,6 +27,33 @@ RSpec.describe DiscourseDatasets::CookedRerenderer do
       expect(topic.first_post.reload.cooked).to include('class="ds-dataset d-wrap"')
       expect(topic.tags.map(&:name)).to contain_exactly("vision-datasets", "open-licence", "images")
     end
+
+    it "renames topics to the current title rule" do
+      topic = dataset.topic
+      topic.update_columns(title: "MNIST", fancy_title: "MNIST", slug: "mnist")
+
+      described_class.new.rerender_all!
+
+      expect(topic.reload).to have_attributes(title: "MNIST dataset", slug: "mnist-dataset")
+    end
+
+    it "adds task tags in the site's language" do
+      SiteSetting.default_locale = "zh_CN"
+
+      described_class.new.rerender_all!
+
+      expect(dataset.topic.reload.tags.map(&:name)).to contain_exactly(
+        "计算机视觉数据集",
+        "开放许可",
+        "图像",
+        "图像分类数据集",
+        "图像生成数据集",
+      )
+      expect(TagGroup.find_by(name: "数据集任务").tags.map(&:name)).to contain_exactly(
+        "图像分类数据集",
+        "图像生成数据集",
+      )
+    end
   end
 
   describe "#rerender!" do

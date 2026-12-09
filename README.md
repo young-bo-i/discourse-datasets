@@ -38,8 +38,16 @@
 
 3. **SEO 是一等公民。**
    - 话题内容只在 `data` 摘要真变化时才动 `updated_at` 与搜索索引；同步从不 bump 话题，不会冲刷「最新」列表。
-   - 页面 `<head>` 输出 schema.org `Dataset` JSON-LD（名称、描述、许可、作者、引用论文、发布年份、字段名、所属数据目录）。
-   - 标题在数据集名称后面插入关键词（`discourse_datasets_title_suffix`），meta description 默认用中文一句话简介 `{{summary}}`。
+   - 页面 `<head>` 输出 schema.org `Dataset` JSON-LD（名称、别名、描述、许可、作者、引用论文、发布年份、字段名、关键词、所属数据目录），
+     以及与页面「常见问题」一节相同的 `FAQPage` JSON-LD（只问记录答得出的问题：是什么、多少样本、能否商用、怎么下载、出自哪篇论文、有哪些字段）。
+   - 话题标题是「名称 + 数据集」（如「MNIST 数据集」；名称本身以 dataset / corpus / 数据集 结尾时不加）。
+     HTML title 由 `discourse_datasets_title_template` 生成，默认「MNIST 数据集：图像分类数据集介绍与下载」，`{{focus}}` 是第一个主要任务的中文名，没有就用主题。
+   - meta description 默认 `{{summary}}`：按记录生成的中文简介（≤160 字，只拼完整分句；被 ≥100 篇论文使用的才称「经典」）。
+   - meta keywords 默认 `{{long_tail}}`：名称的常见搜法（「X 数据集」「X 数据集下载」「X 数据集介绍」「X dataset」）+ 主要任务的「任务数据集」+ 主题数据集。
+   - 上游把归不进任何主题的数据集放在「其他」主题下。「其他数据集」照常作为标签和徽章，但标题、简介、常见问题和关键词都不写「其他领域」「其他数据集」：
+     `{{focus}}` 改用「机器学习」，简介写成「X 是一个（经典的）机器学习数据集」。
+   - 主要任务 = 上游任务列表去掉「任务页主题与数据集主题不同」的那些（Papers with Code 的任务标签里有不少跨领域噪声），
+     中文名来自 `config/locales/server.zh_CN.yml` 的 `discourse_datasets.tasks`，没有译名的任务不进标题、简介和标签。
    - 相关数据集链接写成 `/datasets/<slug>`：服务端 302 到对应话题，站内点击由前端路由解析后直接跳转。这样页面 HTML 不依赖渲染时哪些话题已经存在。
 
 ---
@@ -73,36 +81,40 @@
 
 ## 站点设置（`config/settings.yml`）
 
-| 设置                                  | 默认                                        | 说明                                                                                                     |
-| ------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `discourse_datasets_enabled`          | false                                       | 插件总开关                                                                                               |
-| `discourse_datasets_category_id`      | ""                                          | 数据集分类（同步只在这个分类里建 / 改话题）                                                              |
-| `discourse_datasets_api_base_url`     | `https://www.minicod.com`                   | 上游 API 基础地址（协议 + 域名）                                                                         |
-| `discourse_datasets_api_key`          | ""                                          | 上游 API 密钥（`secret`，后台不回显）                                                                    |
-| `discourse_datasets_api_rate_limit`   | 5                                           | 每秒请求数上限，4 个并发连接共享                                                                         |
-| `discourse_datasets_import_images`    | true                                        | 把示例图下载为本站上传文件（上游不提供图片网址，只能经 API 取字节）                                      |
-| `discourse_datasets_auto_sync`        | false                                       | 每 6 小时查一次上游数据包（1 次调用），变化时自动增量同步；有失败待重试的数据集时，最多每天一次增量同步  |
-| `discourse_datasets_title_suffix`     | 机器学习数据集 · 规模 · 下载 · 论文         | HTML title 中紧跟数据集名称的关键词                                                                      |
-| `discourse_datasets_meta_description` | `{{summary}}`                               | 占位符 `{{summary}}`、`{{title}}`、`{{theme}}`、`{{tasks}}`、`{{tags}}`、`{{category}}`、`{{site_name}}` |
-| `discourse_datasets_meta_keywords`    | `{{title}}, {{theme}}, {{tasks}}, {{tags}}` | 同上                                                                                                     |
+| 设置                                  | 默认                                   | 说明                                                                                                    |
+| ------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `discourse_datasets_enabled`          | false                                  | 插件总开关                                                                                              |
+| `discourse_datasets_category_id`      | ""                                     | 数据集分类（同步只在这个分类里建 / 改话题）                                                             |
+| `discourse_datasets_api_base_url`     | `https://www.minicod.com`              | 上游 API 基础地址（协议 + 域名）                                                                        |
+| `discourse_datasets_api_key`          | ""                                     | 上游 API 密钥（`secret`，后台不回显）                                                                   |
+| `discourse_datasets_api_rate_limit`   | 5                                      | 每秒请求数上限，4 个并发连接共享                                                                        |
+| `discourse_datasets_import_images`    | true                                   | 把示例图下载为本站上传文件（上游不提供图片网址，只能经 API 取字节）                                     |
+| `discourse_datasets_auto_sync`        | false                                  | 每 6 小时查一次上游数据包（1 次调用），变化时自动增量同步；有失败待重试的数据集时，最多每天一次增量同步 |
+| `discourse_datasets_title_template`   | `{{title}}：{{focus}}数据集介绍与下载` | HTML title 与 og:title（`<title>` 末尾自动加「 - 站点名」）                                             |
+| `discourse_datasets_meta_description` | `{{summary}}`                          | 占位符见下                                                                                              |
+| `discourse_datasets_meta_keywords`    | `{{long_tail}}`                        | 逗号分隔，自动去重                                                                                      |
+
+占位符：`{{title}}`（话题标题）、`{{name}}`、`{{summary}}`、`{{theme}}`、`{{focus}}`、`{{tasks}}`、`{{long_tail}}`、`{{tags}}`、`{{category}}`、`{{site_name}}`。
 
 ---
 
 ## 页面内容
 
-`PageRenderer` 按「有才出现」的原则渲染（上游的契约就是缺失即缺席，所以稀疏的数据集也能得到干净的页面）：
+`PageRenderer` 按「有才出现」的原则渲染（上游的契约就是缺失即缺席，所以稀疏的数据集也能得到干净的页面），版式是常见的「数据集卡片」：
 
-- 头部：示例图或首字母图、主题 · 来源 · 发布年份、名称、全称、英文简介、许可分组徽章（开放 / 非商业 / 自定义 / 未知）、模态、语言、官方主页 / 论文 / Hugging Face / OpenML / AWS 链接
-- 关键数据：样本数（含各划分）、数据大小、类别数、特征 / 字段数、使用论文数、引入论文被引、HF 下载与点赞
-- 数据集简介（来源英文原文，自动识别其中的 http(s) 链接）
-- 示例图（许可允许时）、示例数据表（保留原文，图片单元格显示本站上传的示例图）
-- 字段结构、规模与划分、适用任务（有上游任务页的高亮）
-- 引入论文：作者、刊物、DOI / OpenAlex 链接、逐年被引柱状图
-- 获取与加载：Hugging Face `load_dataset(...)` / OpenML 代码片段、数据加载器与代码库
-- 补充信息：AWS 注册表信息与资源表、变体与子集、HF 配置
-- BibTeX、相似数据集卡片、数据来源与采集日期
+- 头部：示例图或首字母图；徽章（主题 · 许可分组 · 发布年份 · 来源 · 可转载示例）；名称与全称；模态与主要任务（中文名，链到对应标签列表）；官网 / 论文 / Hugging Face / OpenML / AWS 按钮
+- 中文导语：主题、主要任务、年份、样本与类别、大小、许可、论文使用与被引
+- 关键数据卡片：样本数（含各划分）、数据大小 / 下载大小、类别数、特征 / 字段数、使用论文数、引入论文被引、HF 下载与点赞
+- 主栏：简介（来源英文原文，自动识别 http(s) 链接）→ 示例数据（示例图 + 表头带字段类型的预览表）→ 数据规模（划分比例条与明细）
+  → 字段结构（类型徽章）→ 下载与使用（HF / OpenML 代码、AWS CLI 命令、加载器与代码库、AWS 资源）→ 引入论文（逐年被引柱状图、BibTeX）
+  → 适用任务（主要任务高亮，附英文原名）→ 常见问题
+- 侧栏（正文宽 ≥760px 时在右侧，否则排在主栏下方）：使用许可与说明、语言、AWS 信息、变体与子集、HF 配置、收录说明
+- 相似数据集卡片、数据来源与采集日期
 
-标签（在默认语言下命名，标签组自动创建）：数据集主题、数据集许可（如「开放许可」）、数据模态（如「图像」，每个数据集至多 3 个）。
+宽屏上数据集页面的正文列放宽到最多 880px（`body.ds-dataset-page` 上的 `--topic-body-width`），给预览表和侧栏留位置。
+
+标签（在默认语言下命名，标签组自动创建）：数据集主题、数据集许可（如「开放许可」）、数据模态（如「图像」，每个数据集至多 3 个）、
+数据集任务（如「图像分类数据集」，取前 2 个有中文名的主要任务）。每个标签的分类列表页都是一个长尾词落地页。
 主题标签带「数据集」后缀（如「医学数据集」「计算机视觉数据集」），页面上仍显示「医学」「计算机视觉」：
 不带后缀的学科名会和期刊插件的学科标签（如「医学」）共用同一个标签，「视频」等也会和模态标签撞名。
 页面上的徽章链接到「本分类 + 该标签」的列表。改了标签命名后提升 `PageRenderer::LAYOUT_VERSION`，

@@ -20,9 +20,9 @@ plugins:
     default: true
   discourse_datasets_auto_sync:
     default: false
-  discourse_datasets_title_suffix:
-    default: "机器学习数据集 · 规模 · 下载 · 论文"
+  discourse_datasets_title_template:
+    default: "{{title}}：{{focus}}数据集介绍与下载"
   discourse_datasets_meta_description:
     default: "{{summary}}"
   discourse_datasets_meta_keywords:
-    default: "{{title}}, {{theme}}, {{tasks}}, {{tags}}"
+    default: "{{long_tail}}"

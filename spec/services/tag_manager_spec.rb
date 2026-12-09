@@ -12,6 +12,13 @@ RSpec.describe DiscourseDatasets::TagManager do
     end
   end
 
+  describe ".domain_name" do
+    it "leaves out the catch-all theme" do
+      expect(described_class.domain_name(theme: "vision")).to eq("vision")
+      expect(described_class.domain_name(theme: "other")).to be_nil
+    end
+  end
+
   describe ".tag_names" do
     it "keeps theme tags apart from modality tags and plain subject names" do
       SiteSetting.tagging_enabled = true
@@ -20,6 +27,30 @@ RSpec.describe DiscourseDatasets::TagManager do
 
       expect(names[:theme]).to eq(["video-datasets"])
       expect(names[:modality]).to eq(["videos"])
+    end
+
+    it "tags the main tasks and stays within the site's tag limit" do
+      SiteSetting.tagging_enabled = true
+      SiteSetting.default_locale = "zh_CN"
+      SiteSetting.max_tags_per_topic = 5
+      data = {
+        theme: "vision",
+        license: {
+          group: "open",
+        },
+        modalities: %w[Images Texts Videos],
+        tasks: ["Image Classification", "Image Generation", "Object Detection"],
+      }
+
+      expect(described_class.tag_names(data)).to eq(
+        theme: ["计算机视觉数据集"],
+        license: ["开放许可"],
+        modality: ["图像"],
+        task: %w[图像分类数据集 图像生成数据集],
+      )
+
+      SiteSetting.max_tags_per_topic = 7
+      expect(described_class.tag_names(data)[:modality]).to eq(%w[图像 文本 视频])
     end
   end
 

@@ -46,6 +46,21 @@ module DiscourseDatasets
       path.to_s[%r{\A#{Regexp.escape(Discourse.base_path)}/t/[^/]+/(\d+)}, 1]&.to_i
     end
 
+    # Names that already say what they are keep their title as is.
+    DATASET_WORD = /(data ?sets?|corpus|corpora|数据集)\s*\z/i
+    MAX_TITLE_NAME = 240
+
+    # "MNIST 数据集": the word readers search with goes into the topic title,
+    # which is the page's h1 and its title in lists.
+    def self.topic_title(name)
+      name = name.to_s.truncate(MAX_TITLE_NAME)
+      return name if name.match?(DATASET_WORD)
+
+      I18n.with_locale(SiteSetting.default_locale) do
+        I18n.t("discourse_datasets.render.topic_title", name: name)
+      end
+    end
+
     # Core stores topic excerpts as HTML and renders them unescaped, while the
     # summary is plain text built from upstream values.
     def self.excerpt_html(summary)

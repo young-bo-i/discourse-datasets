@@ -17,7 +17,7 @@ RSpec.describe DiscourseDatasets::TopicUpserter do
       expect(upserter.upsert!(dataset, normalized)).to eq(:created)
 
       topic = dataset.reload.topic
-      expect(topic).to have_attributes(category_id: category.id, title: "MNIST")
+      expect(topic).to have_attributes(category_id: category.id, title: "MNIST dataset")
       expect(topic.first_post.cooked).to include('class="ds-dataset d-wrap"')
       expect(topic.excerpt).to eq(dataset.summary)
       expect(topic.tags.map(&:name)).to contain_exactly("vision-datasets", "open-licence", "images")
